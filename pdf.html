@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <mate charest="utf-8" />
+    <title>Concerned Form</title>
+    <style>
+        body {
+            font-family: "Times New Roman", serif;
+            margin: 0;
+            padding: 0;
+            font-size: 13px;
+            display: block;
+            page-break-before: always;
+        }
+        
+        span {
+            font-size: 10px;
+        }
+        
+        #wrap {
+            position: absolute;
+            margin-left: auto;
+            margin-right: auto;
+            margin-top: 1px;
+            left: 0;
+            right: 0;
+            padding: 10px;
+            width: 480px;
+            max-width: 480px;
+        }
+        
+        table {
+            table-layout: auto;
+            width: 100%
+        }
+        
+        table,
+        th,
+        td {
+            border: 1px solid;
+            border-collapse: collapse;
+            padding: 0px;
+        }
+        
+        th,
+        td {
+            text-align: center;
+            font-size: 10px;
+        }
+        
+        th {
+            font-size: 10px;
+            font-weight: 600 !important;
+        }
+        
+        hr {
+            margin: 2px: margin-bottom: 5px;
+            border-top: 1px solid
+        }
+        
+        h3 {
+            margin: 0px;
+            font-size: medium
+        }
+        
+        h5 {
+            margin: 0px;
+        }
+        
+        h6 {
+            margin: 0px;
+        }
+    </style>
+</head>'+ '
+
+<body>
+    <div id="wrap">
+        <h2 align="center">Global Pharma Healthcare Pvt Ltd</h2>
+        <h6 align="center"><font size="1">A-9, SIDCO Pharmaceutical Complex,Alathur, Thiruporur - 603110.  Kanchipuram District,Tamilnadu,INDIA.</font></h6>
+        <hr style="margin-bottom:2px">'+ '
+        <h5 style="font-size:10px" align="center">Envirnoment Monitoring Validation</h5>
+        <hr>
+        <h6 style="float:left"><font size="1">'+unitname+'</font></h6>
+        <h6 align="right"><font size="1">Sensor Detail : '+data[0].devicedetails[0].device_name+'</font></h6>
+        <br><span>Start Date :'+start_date+' To Date : '+end_date+'</span><span style="float:right"> Printed On:'+pr_date+'</span>
+        <br><br><span style="float:right;margin-bottom:4px;">Reported By : '+user_data.name+'</span>
+        <table style="margin-top:6px;">
+            <tr>
+                <th>Channel Name</th>
+                <th>MIN</th>
+                <th>MAX</th>
+            </tr>
+            <tr>
+                <td>Temperature</td><font size="1"><td>'+data[0].devicedetails[0].device_min_temp+'</td><td>'+data[0].devicedetails[0].device_max_temp+'</td></tr></font></table>
+        <hr style="margin-bottom:8px; !important;margin-top:5px">
+        <table>
+            <tr>
+                <th>Date</th>
+                <th>Temp(deg)</th>
+                <th>Remarks</th>
+            </tr>'+text+'</table>'+'
+        <br>
+        <br>
+    </div>'+ '
+</body>
+
+</html>
