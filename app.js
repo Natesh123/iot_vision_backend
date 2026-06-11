@@ -1,7 +1,6 @@
 //require('rootpath')();
 const express = require('express');
 var multer = require('multer');
-var pdf = require("html-pdf");
 var fs = require('fs');
 const request = require('request-promise');
 var xml2js = require('xml2js');
@@ -15,7 +14,7 @@ const errorHandler = require('./_helpers/error-handler');
 const userServiceObj = require('./controllers/user.service');
 const db = require('./_helpers/db');
 const path = require('path');
-const puppeteer = require('puppeteer');
+const puppeteer = require('puppeteer-core');
 const Devicetemplogs = db.Devicetemplogs;
 const DeviceAHUtemplogs = db.DeviceAHUtemplogs;
 const AllDevicetemps = db.AllDevicetemps;
@@ -24,9 +23,6 @@ const Notifmailsettings = db.Notifmailsettings;
 const Notifmails = db.Notifmails;
 const User = db.User;
 
-
-var AWS = require('aws-sdk');
-
 //const adminRouter = require('./admin/admin.service');
 //var moment = require("moment");
 var moment = require('moment-timezone');
@@ -34,12 +30,24 @@ const reel = require('node-reel');
 var nodemailer = require('nodemailer');
 
 
-AWS.config.region = 'us-east-1';
-AWS.config.update({
-      accessKeyId: process.env.AWS_ACCESS_KEY_ID,
-      secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+const { S3Client, PutObjectCommand, GetObjectCommand } = require("@aws-sdk/client-s3");
+const { SNSClient, PublishCommand } = require("@aws-sdk/client-sns");
+
+const s3Client = new S3Client({
+  region: 'us-east-1',
+  credentials: {
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+  }
 });
 
+const snsClient = new SNSClient({
+  region: 'us-east-1',
+  credentials: {
+    accessKeyId: process.env.AWS_ACCESS_KEY_ID,
+    secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
+  }
+});
 
 
 NODE_TLS_REJECT_UNAUTHORIZED='0'
@@ -48,6 +56,7 @@ NODE_TLS_REJECT_UNAUTHORIZED='0'
 app.use(bodyParser.urlencoded({ extended: false }));
 app.use(bodyParser.json());
 app.use('/public', express.static(path.join(__dirname)));
+app.use('/pdfgen', express.static(path.join(__dirname, 'pdfgen')));
 
 app.use(cors());
 
@@ -70,21 +79,7 @@ reel().call(() => {
       var filename=moment().unix();
       console.log("filename"+filename);
 
-      var options = {
-      paginationOffset: 1,
-        "header": {
-          "height": "15mm",
-          "contents": ""
-        },
-        "footer": {
-          "height": "20mm",
-          "contents": {
-            default: ' <div class="row"><span style="font-size:10px;padding-left: 6.2em;"><strong>Checked By:</strong></span><span style="padding-right: 18em; font-size:10px;float:right;"><strong>Approved By:</strong></span><br><br><span style="color: #444;float:right;margin-right:3%">Pageno: {{page}}</span></div>', // fallback value
-      }
-         // "contents": ''
-
-        }
-      };
+      // Puppeteer options are passed directly to page.pdf() below
 
       const condition1 = { "email_status": "0"};
 
@@ -157,71 +152,97 @@ reel().call(() => {
 
             var result = '<!DOCTYPE html><html><head> <mate charest="utf-8"/> <title>Concerned Form</title> <style>body{font-family: "Times New Roman", serif; margin: 0; padding: 0; font-size: 13px; display: block; page-break-before: always;}span{font-size: 10px;}#wrap{position: absolute; margin-left: auto; margin-right: auto; margin-top: 1px; left: 0; right: 0; padding: 10px; width: 480px; max-width: 480px;}table{table-layout: auto; width: 100%}table, th, td{border: 1px solid; border-collapse: collapse; padding: 0px;}th, td{text-align: center; font-size: 10px;}th{font-size: 10px; font-weight: 600 !important;}hr{margin: 2px: margin-bottom: 5px; border-top: 1px solid}h3{margin: 0px; font-size: medium}h5{margin: 0px;}h6{margin: 0px;}</style></head>'+ '<body> <div id="wrap"> <h2 align="center">GLOCARE PHARMA MANUFACTURING P.L.C</h2> <h6 align="center"><font size="1">2a, 4th Cross St, Ganga Nagar, Trustpuram, Kodambakkam, Chennai, Tamil Nadu 600024. Tel: +251-9-06-06-66-60</font></h6> <hr style="margin-bottom:2px">'+ ' <h5 style="font-size:10px" align="center">Envirnoment Monitoring Validation</h5> <hr> <h6 style="float:left"><font size="1">'+unitname+'</font></h6><br><span style="float:right"> Printed On:'+pr_date+'</span> <br><span style="float:right;padding-right:12em;margin-bottom:4px;">Reported By :</span><table> <tr> <th>Date</th><th>Device Name</th> <th>Log Message</th> <th>Remarks</th> </tr>'+text+'</table>'+' <br><br></div>'+ '</body></html>';
 
-            var fileName_tmp = "./pdfgen"+filename+".pdf";
+            const fileNamePdf = `pdfgen${filename}.pdf`;
+            const filePath = path.join(__dirname, 'pdfgen', fileNamePdf);
 
-              pdf.create(result, options).toFile(fileName_tmp, function(err, res) {
-                    if (err) {
-                      console.error(err);
-                    } 
-            });
+            (async () => {
+              let chromePath = "/usr/bin/google-chrome"; // Default for Linux
+              if (require('os').platform() === 'win32') {
+                chromePath = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+                if (!fs.existsSync(chromePath)) {
+                  chromePath = "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe";
+                }
+              }
 
-              const query = {};
-              const update = { "$set": { "email_status": "1" } };
-              const options_new = { "multi": true }
-    
-            
-            Devicetemplogs.updateMany(query, update, options_new)
-              .then(result => {
-              })
-              .catch(err => console.error(`Failed to update items: ${err}`))
-
-            var attachments = [{ filename: 'Alarm_log_report-'+pr_date+'.pdf', path: __dirname + "/pdfgen/pdfgen"+filename+".pdf", contentType: 'application/pdf' }];
-             
-            Notifmails.find({}).exec(function(err, data) {
-                if (err) throw err;
-               
-               for(var i=0;i<data.length;i++){
-
-                const mailOptions = {
-                  from: 'sensoralert@global-pharma.com', 
-                  to: data[i].email_id, 
-                  subject: 'AlramLog', 
-                  attachments: attachments,
-                  html: '<p>Find the Attachments Below<br> </p>'
-                };
-
-                console.log(mailOptions);
-
-                Notifmailsettings.find({}).exec( function(err, data) {
-                if (err) throw err;
-                console.log("Mail Data"+data[0]);
-                console.log("Mail Data"+data[0].email_id);
-                var transporter = nodemailer.createTransport({
-                  service: 'gmail',
-                  auth: {
-                         user: data[0].email_id,
-                         pass: data[0].password
-                     },
-                     tls: {
-                          rejectUnauthorized: false
-                     } 
+              try {
+                const browser = await puppeteer.launch({
+                  executablePath: chromePath,
+                  headless: true,
+                  args: ["--no-sandbox", "--disable-setuid-sandbox"],
                 });
 
-                transporter.sendMail(mailOptions, function (err, info) {
-                  if(err){
-                      console.log("Error"+err)
-                  }else{
-                      console.log("Info"+info);
-                      
+                const page = await browser.newPage();
+                await page.setContent(result, { waitUntil: "networkidle0" });
+
+                await page.pdf({
+                  path: filePath,
+                  format: "A4",
+                  printBackground: true,
+                  displayHeaderFooter: true,
+                  headerTemplate: '<div></div>',
+                  footerTemplate: '<div style="font-size:10px; width: 100%; text-align: center;"><span style="padding-left: 6.2em;"><strong>Checked By:</strong></span><span style="padding-right: 18em; float:right;"><strong>Approved By:</strong></span><br><br><span style="color: #444;float:right;margin-right:3%">Pageno: <span class="pageNumber"></span></span></div>',
+                  margin: {
+                    top: '15mm',
+                    bottom: '20mm'
                   }
-
-                  transporter.close();
-                 });
-
                 });
 
-               }
-            });
+                await browser.close();
+
+                // Now send the email after PDF is fully generated
+                const query = {};
+                const update = { "$set": { "email_status": "1" } };
+                const options_new = { "multi": true };
+
+                Devicetemplogs.updateMany(query, update, options_new)
+                  .then(updateResult => {
+                  })
+                  .catch(err => console.error(`Failed to update items: ${err}`));
+
+                var attachments = [{ filename: 'Alarm_log_report-'+pr_date+'.pdf', path: filePath, contentType: 'application/pdf' }];
+
+                Notifmails.find({}).exec(function(err, data) {
+                  if (err) throw err;
+
+                  for(var i=0;i<data.length;i++) {
+                    const mailOptions = {
+                      from: 'sensoralert@global-pharma.com',
+                      to: data[i].email_id,
+                      subject: 'AlramLog',
+                      attachments: attachments,
+                      html: '<p>Find the Attachments Below<br> </p>'
+                    };
+
+                    console.log(mailOptions);
+
+                    Notifmailsettings.find({}).exec(function(err, mailData) {
+                      if (err) throw err;
+                      var transporter = nodemailer.createTransport({
+                        service: 'gmail',
+                        auth: {
+                          user: mailData[0].email_id,
+                          pass: mailData[0].password
+                        },
+                        tls: {
+                          rejectUnauthorized: false
+                        }
+                      });
+
+                      transporter.sendMail(mailOptions, function (err, info) {
+                        if (err) {
+                          console.log("Error" + err);
+                        } else {
+                          console.log("Info" + info);
+                        }
+                        transporter.close();
+                      });
+                    });
+                  }
+                });
+              } catch (error) {
+                console.error("Cron job PDF generation or email failed:", error);
+              }
+            })();
           
             } else{
               console.log('NO data');
@@ -238,20 +259,20 @@ reel().call(() => {
 }).hourly().run()
 
   //SMS
-  CommonSMSFunction = (req, res) => {
-      var sns = new AWS.SNS();
-      sns.publish(req, function(err, data) {
-        if (err) return err; // an error occurred
-        else     return data;           // successful response
-      }); 
+  CommonSMSFunction = async (req, res) => {
+      try {
+        const data = await snsClient.send(new PublishCommand(req));
+        return data;
+      } catch (err) {
+        return err;
+      }
   }
 
     //S3 file upload
     CommonS3Function = (req,res,filename,path,extension) => {
-     
-      fs.readFile(req, function (err, data) {
+      fs.readFile(req, async function (err, data) {
           if (err) { throw err; }
-        params = { 
+          const params = { 
                 ACL: 'public-read',
                 ContentType: '.pdf',
                 Bucket: 'dev-vidyate', // pass your bucket name
@@ -259,20 +280,16 @@ reel().call(() => {
                 Body: data
           };
 
-        s3.putObject(params, function(err, data) {
-         if (err) {
+          try {
+             const result = await s3Client.send(new PutObjectCommand(params));
+             console.log(`Successfully uploaded data to ${params.Bucket}/${params.Key}`); 
+          } catch (err) {
              console.log(err);
-         } else {
-             console.log(`Successfully uploaded data to ${data.Location}`); 
-         }
-
+          }
       });
+    }
 
-  });
-
-  }
-
-  app.post('/serviceapi/getS3File', function(req, res, next){
+  app.post('/serviceapi/getS3File', async function(req, res, next){
     // download the file via aws s3 here
     var fileKey = req.body.filename;
 
@@ -282,13 +299,15 @@ reel().call(() => {
     };
 
     res.attachment(fileKey);
-    var fileStream = s3.getObject(options).createReadStream();
-    fileStream.pipe(res);
-});
-
+    try {
+      const data = await s3Client.send(new GetObjectCommand(options));
+      data.Body.pipe(res);
+    } catch (err) {
+      next(err);
+    }
+  });
 
   //Fileupload
-  s3 = new AWS.S3();
     
   app.get('/serviceapi/test', function (req, res) {
     console.log("TESTTTTTTTTTTTTTTTTTTTTTTT")
@@ -328,6 +347,14 @@ var upload = multer({ storage: storage })
 
 
 //PDF GENERATION DEMO
+const logoPath_gen = path.join(__dirname, 'logo.png');
+let logoBase64_gen = '';
+try {
+  logoBase64_gen = 'data:image/png;base64,' + fs.readFileSync(logoPath_gen, 'base64');
+} catch (e) {
+  console.log('Logo not found:', e);
+}
+
 app.post('/serviceapi/pdfGen', async function (req, res) {
   const filename = moment().unix();
   const fileNamePdf = `pdfgen${filename}.pdf`;
@@ -352,7 +379,9 @@ app.post('/serviceapi/pdfGen', async function (req, res) {
           $lte: new Date(req.body.end_date + "T23:59:59.999Z"),
         },
       };
-      user_data = await User.findOne({ _id: req.body.user_id }).exec();
+      if (req.body.user_id) {
+        user_data = await User.findOne({ _id: req.body.user_id }).exec();
+      }
       data = await AllDevicetemps.aggregate([
         { $match: qry },
         {
@@ -372,7 +401,9 @@ app.post('/serviceapi/pdfGen', async function (req, res) {
           $lte: new Date(req.body.end_date + "T23:59:59.999Z"),
         },
       };
-      user_data = await User.findOne({ _id: req.body.user_id }).exec();
+      if (req.body.user_id) {
+        user_data = await User.findOne({ _id: req.body.user_id }).exec();
+      }
       data = await AllAhuDevicetemps.aggregate([
         { $match: qry },
         {
@@ -436,8 +467,7 @@ app.post('/serviceapi/pdfGen', async function (req, res) {
       <body>
         <div style="padding: 10px; max-width: 480px; margin: auto;">
         <div style="text-align:center; margin-bottom: 10px;">
-        // <img src="http://localhost:4001/public/logo.png" style="height: 60px;" />
-        <img src="http://192.168.0.250:8081/public/logo.png" style="height: 60px;" />
+        <img src="${logoBase64_gen}" style="height: 60px;" />
       </div>
           <h3>GLOCARE PHARMA MANUFACTURING P.L.C</h3>
           <h6><small>2A, 4th Cross St, Ganga Nagar, Trustpuram, Kodambakkam, Chennai, Tamil Nadu 600024<br>Tel: +251-9-06-06-66-60. HP: +251-011-8-22-23-31. P.O.Box : 185230</small></h6>
@@ -449,7 +479,7 @@ app.post('/serviceapi/pdfGen', async function (req, res) {
           <div style="text-align: right;">Sensor Detail: ${device.device_name || "---"}</div>
           <div>Start Date: ${start_date} To Date: ${end_date}</div>
           <div style="text-align: right;">Printed On: ${pr_date}</div>
-          <div style="text-align: right;">Reported By: ${user_data.name || "User"}</div>
+          <div style="text-align: right;">Reported By: ${(user_data && user_data.name) ? user_data.name : "User"}</div>
 
           <table>
             <tr><th>Channel Name</th><th>MIN</th><th>MAX</th></tr>
@@ -500,11 +530,19 @@ app.post('/serviceapi/pdfGen', async function (req, res) {
 
 //     await browser.close();
 
-const browser = await puppeteer.launch({
-  executablePath: "/usr/bin/google-chrome",
-  headless: true,
-  args: ["--no-sandbox", "--disable-setuid-sandbox"],
-});
+    let chromePath = "/usr/bin/google-chrome"; // Default for Linux
+    if (require('os').platform() === 'win32') {
+      chromePath = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+      if (!fs.existsSync(chromePath)) {
+        chromePath = "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe";
+      }
+    }
+
+    const browser = await puppeteer.launch({
+      executablePath: chromePath,
+      headless: true,
+      args: ["--no-sandbox", "--disable-setuid-sandbox"],
+    });
 
 const page = await browser.newPage();
 
@@ -522,7 +560,8 @@ await browser.close();
 
   } catch (err) {
     console.error("Internal Server Error:", err);
-    return res.status(500).json({ status: "error", message: "Something went wrong." });
+    require('fs').appendFileSync('error.log', new Date().toISOString() + ' ' + (err.stack || err.toString()) + '\\n');
+    return res.status(500).json({ status: "error", message: "Something went wrong.", error: err.toString() });
   }
 });
 

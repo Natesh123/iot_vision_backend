@@ -10,8 +10,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "aws-sdk": "^2.518.0",
-    "bcrypt": "^5.0.1",
+    "@aws-sdk/client-s3": "^3.0.0",
+    "@aws-sdk/client-sns": "^3.0.0",
     "bcryptjs": "^2.4.3",
     "body-parser": "^1.19.0",
     "cors": "^2.8.5",
@@ -31,11 +31,10 @@
     "nodemailer": "^6.3.0",
     "nodemon": "^2.0.20",
     "password-generator": "^2.2.0",
-    "pdf-creator-node": "^2.0.1",
-    "phantomjs-prebuilt": "^2.1.16",
-    "puppeteer": "^24.13.0",
+    "puppeteer-core": "^21.0.0",
     "rand-token": "^0.4.0",
     "request-promise": "^4.2.4",
+    "xml2js": "^0.6.2",
     "xml2json-light": "^1.0.6"
   }
 }

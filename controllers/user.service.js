@@ -1048,6 +1048,7 @@ async function getDeviceTempLog(req,callback){
 
     Devicetemplogs.aggregate([
         {$sort:{"_id":-1}},
+        {$limit: 1000},
         { $lookup:
            {
              from: 'devicetemps',
@@ -1173,6 +1174,7 @@ async function getAHUDeviceTempLog(req,callback){
 
     DeviceAHUtemplogs.aggregate([
         {$sort:{"_id":-1}},
+        {$limit: 1000},
         { $lookup:
            {
              from: 'ahus',

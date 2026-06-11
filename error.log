@@ -1,0 +1,7 @@
+2026-06-06T12:57:28.210Z TimeoutError: Navigation timeout of 30000 ms exceeded
+    at new Deferred (/home/amazing/Desktop/IOT_Vision/iot_vision_backend/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:60:34)
+    at Deferred.create (/home/amazing/Desktop/IOT_Vision/iot_vision_backend/node_modules/puppeteer-core/lib/cjs/puppeteer/util/Deferred.js:21:16)
+    at new LifecycleWatcher (/home/amazing/Desktop/IOT_Vision/iot_vision_backend/node_modules/puppeteer-core/lib/cjs/puppeteer/cdp/LifecycleWatcher.js:69:60)
+    at CdpFrame.setContent (/home/amazing/Desktop/IOT_Vision/iot_vision_backend/node_modules/puppeteer-core/lib/cjs/puppeteer/cdp/Frame.js:233:29)
+    at async CdpPage.setContent (/home/amazing/Desktop/IOT_Vision/iot_vision_backend/node_modules/puppeteer-core/lib/cjs/puppeteer/api/Page.js:568:13)
+    at async /home/amazing/Desktop/IOT_Vision/iot_vision_backend/app.js:515:1\n
